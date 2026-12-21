@@ -232,9 +232,18 @@ body.chat #car{display:none}
     try{navigator.clipboard.writeText("482707594").then(function(){h.textContent="已复制群号 482707594，快去 QQ 搜索加入吧！"},fail)}catch(e){fail()}
   };
 
-  // 留言墙
-  var db=null,items=[],LK="7rz-wall",wh=$("wh");
+  // 留言墙（公开共享版：superjsonblob 共享存储，匿名可发，队长凭口令可删）
+  var items=[],LK="7rz-wall",wh=$("wh");
+  var WALL_URL="https://superjsonblob.com/api/jsonBlob/7b6ba525-7bcf-4f3a-ba63-f0195c035418";
+  // 队长删除口令只存 SHA-256 哈希（浏览器内比对），口令明文不在代码里
+  var WALL_HASH="3b2e83c25a6c06321d3c4d237f077729a37f6619e72988c0f105e34f1b5b8d9a";
   function local(){try{return JSON.parse(localStorage.getItem(LK)||"[]")}catch(e){return[]}}
+  function wallFetch(){return fetch(WALL_URL).then(function(r){if(!r.ok)throw new Error("wall "+r.status);return r.json()}).then(function(d){var a=(d&&d.messages)||[];a.sort(function(x,y){return (y.t||0)-(x.t||0)});return a.slice(0,50)})}
+  function wallSave(list){return fetch(WALL_URL,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:list.slice(0,50)})}).then(function(r){if(!r.ok)throw new Error("wall "+r.status)})}
+  function wallAdd(m){return wallFetch().then(function(l){l.unshift(m);return wallSave(l)}).catch(function(){return wallFetch().then(function(l){l.unshift(m);return wallSave(l)})})}
+  function wallDel(m){return wallFetch().then(function(l){return wallSave(l.filter(function(x){return m.id?x.id!==m.id:!(x.t===m.t&&x.text===m.text)}))})}
+  function loadWall(){return wallFetch().then(function(l){items=l;render()})}
+  function sha256hex(s){if(!(window.crypto&&crypto.subtle&&crypto.subtle.digest))return Promise.reject(new Error("no subtle"));return crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)).then(function(b){return Array.prototype.map.call(new Uint8Array(b),function(x){return ("0"+x.toString(16)).slice(-2)}).join("")})}
   function render(){
     var box=$("msgs");box.textContent="";
     if(!items.length){var e=document.createElement("div");e.className="card mute";e.textContent="还没有留言，来抢沙发吧！";box.appendChild(e);return}
@@ -243,28 +252,31 @@ body.chat #car{display:none}
       var b=document.createElement("b");b.textContent=m.name||"匿名车神";
       var t=document.createElement("time");t.textContent=new Date(m.t).toLocaleDateString("zh-CN");
       var p=document.createElement("p");p.textContent=m.text;
-      c.appendChild(b);c.appendChild(t);c.appendChild(p);box.appendChild(c);
+      var del=document.createElement("button");del.type="button";del.textContent="删除";del.style.cssText="float:right;font-size:12px;padding:2px 8px;opacity:.65";
+      del.onclick=function(){
+        var pw=prompt("请输入队长口令");
+        if(pw===null)return;
+        sha256hex(pw).then(function(h){
+          if(h!==WALL_HASH){wh.textContent="口令不对，无法删除";return}
+          wh.textContent="正在删除…";
+          wallDel(m).then(function(){return loadWall()}).then(function(){wh.textContent="已删除"}).catch(function(){wh.textContent="删除失败，请稍后再试"});
+        }).catch(function(){wh.textContent="当前浏览器无法验证口令"});
+      };
+      c.appendChild(del);c.appendChild(b);c.appendChild(t);c.appendChild(p);box.appendChild(c);
     });
   }
   items=local();render();
-  wh.textContent="";
-  (typeof claude!=="undefined"?claude.use("db"):Promise.resolve(null)).then(function(d){
-    if(!d)return;db=d;
-    try{
-      d.collection("messages").orderBy("t","desc").limit(50).onSnapshot(function(s){
-        items=s.docs.map(function(x){return x.data()});render();
-      },function(){});
-    }catch(e){db=null}
-  }).catch(function(){});
+  loadWall().catch(function(){wh.textContent="留言加载失败，当前显示本机留言"});
+  setInterval(function(){loadWall().catch(function(){})},20000);
   $("send").onclick=function(){
     var n=$("nm").value.trim().slice(0,16),x=$("tx").value.trim().slice(0,200);
     if(!x){wh.textContent="先写点内容吧";return}
-    var m={name:n,text:x,t:Date.now()};
-    function saveLocal(){var l=local();l.unshift(m);l=l.slice(0,50);try{localStorage.setItem(LK,JSON.stringify(l))}catch(e){}items=l;render();wh.textContent="已保存（仅本机可见）"}
-    $("tx").value="";
-    if(db){db.collection("messages").add(m).then(function(){wh.textContent="发布成功"}).catch(saveLocal)}
-    else saveLocal();
+    var m={id:Date.now()+"_"+Math.random().toString(36).slice(2,8),name:n,text:x,t:Date.now()};
+    function saveLocal(){var l=local();l.unshift(m);l=l.slice(0,50);try{localStorage.setItem(LK,JSON.stringify(l))}catch(e){}items=l;render();wh.textContent="网络异常，已暂存本机（仅本机可见），请联网后重试"}
+    $("tx").value="";wh.textContent="正在发布…";
+    wallAdd(m).then(function(){return loadWall()}).then(function(){wh.textContent="发布成功，大家都能看到"}).catch(saveLocal);
   };
+
   // 开屏 & 音乐
   var bgm=$("bgm"),mus=$("mus"),sp=$("splash"),tt=$("toast");
   $("spl").src=document.querySelector(".logo").src;
