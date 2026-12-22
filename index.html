@@ -232,9 +232,9 @@ body.chat #car{display:none}
     try{navigator.clipboard.writeText("482707594").then(function(){h.textContent="已复制群号 482707594，快去 QQ 搜索加入吧！"},fail)}catch(e){fail()}
   };
 
-  // 留言墙（公开共享版：superjsonblob 共享存储，匿名可发，队长凭口令可删）
+  // 留言墙（公开共享版：jsonblob 共享存储，匿名可发，队长凭口令可删）
   var items=[],LK="7rz-wall",wh=$("wh");
-  var WALL_URL="https://superjsonblob.com/api/jsonBlob/7b6ba525-7bcf-4f3a-ba63-f0195c035418";
+  var WALL_URL="https://jsonblob.com/api/jsonBlob/01a29b49-97c5-7c22-9484-cc0b90cc6f85";
   // 队长删除口令只存 SHA-256 哈希（浏览器内比对），口令明文不在代码里
   var WALL_HASH="3b2e83c25a6c06321d3c4d237f077729a37f6619e72988c0f105e34f1b5b8d9a";
   function local(){try{return JSON.parse(localStorage.getItem(LK)||"[]")}catch(e){return[]}}
